@@ -102,14 +102,13 @@
       50% { opacity: 0.45; transform: scale(1.3); }
     }
 
-    /* Escenario 3D visible para las 2 imágenes */
+    /* Escenario para las 2 imágenes con transición suave (siempre al derecho) */
     .logo-stage {
       width: 100%;
       height: 280px;
       display: flex;
       align-items: center;
       justify-content: center;
-      perspective: 1000px;
       margin-bottom: 14px;
     }
 
@@ -121,16 +120,23 @@
       border: 3px solid rgba(56, 189, 248, 0.65);
       background: #ffffff;
       box-shadow: 0 0 32px rgba(6, 182, 212, 0.45);
-      transition: transform 0.6s ease-in-out;
-      display: flex;
-      align-items: center;
-      justify-content: center;
+      position: relative;
     }
 
     .spinner-box img {
+      position: absolute;
+      inset: 0;
       width: 100%;
       height: 100%;
       object-fit: cover;
+      opacity: 0;
+      transform: scale(0.92);
+      transition: opacity 0.7s ease-in-out, transform 0.7s ease-in-out;
+    }
+
+    .spinner-box img.active {
+      opacity: 1;
+      transform: scale(1);
     }
 
     /* Indicadores (puntitos) */
@@ -222,17 +228,18 @@
       Plataforma en Despliegue Oficial
     </div>
 
-    <!-- Recuadro 3D que gira y alterna las 2 imágenes -->
+    <!-- Recuadro con transición suave (ambas imágenes siempre al derecho) -->
     <div class="logo-stage">
-      <div class="spinner-box" id="spinnerBox">
-        <img id="rotatingImg" src="Logo_Eslogan_Nombre/Logo.jpeg" alt="GoRideBox" />
+      <div class="spinner-box">
+        <img class="slide-img active" src="Logo_Eslogan_Nombre/Logo.jpeg" alt="GoRideBox Logo" />
+        <img class="slide-img" src="Logo_Eslogan_Nombre/Logo_Eslogan.jpeg" alt="GoRideBox Logo y Eslogan" />
       </div>
     </div>
 
-    <!-- Puntitos indicadores -->
+    <!-- Puntitos indicadores (también puedes hacer clic en ellos) -->
     <div class="dots">
-      <div class="dot active" id="dot0"></div>
-      <div class="dot" id="dot1"></div>
+      <div class="dot active" onclick="goToSlide(0)"></div>
+      <div class="dot" onclick="goToSlide(1)"></div>
     </div>
 
     <div class="divider"></div>
@@ -254,36 +261,26 @@
   </main>
 
   <script>
-    const images = [
-      'Logo_Eslogan_Nombre/Logo.jpeg',
-      'Logo_Eslogan_Nombre/Logo_Eslogan.jpeg'
-    ];
-
+    const slides = document.querySelectorAll('.slide-img');
+    const dots = document.querySelectorAll('.dot');
     let currentIndex = 0;
-    let rotation = 0;
 
-    const spinnerBox = document.getElementById('spinnerBox');
-    const rotatingImg = document.getElementById('rotatingImg');
-    const dots = [document.getElementById('dot0'), document.getElementById('dot1')];
+    function goToSlide(index) {
+      slides[currentIndex].classList.remove('active');
+      dots[currentIndex].classList.remove('active');
 
-    function flipToNextImage() {
-      rotation += 90;
-      spinnerBox.style.transform = `rotateY(${rotation}deg)`;
+      currentIndex = index;
 
-      setTimeout(() => {
-        currentIndex = (currentIndex + 1) % images.length;
-        rotatingImg.src = images[currentIndex];
-
-        dots.forEach((dot, idx) => {
-          dot.classList.toggle('active', idx === currentIndex);
-        });
-
-        rotation += 90;
-        spinnerBox.style.transform = `rotateY(${rotation}deg)`;
-      }, 300);
+      slides[currentIndex].classList.add('active');
+      dots[currentIndex].classList.add('active');
     }
 
-    setInterval(flipToNextImage, 2800);
+    function nextSlide() {
+      goToSlide((currentIndex + 1) % slides.length);
+    }
+
+    // Cambia suavemente cada 3 segundos
+    setInterval(nextSlide, 3000);
     document.getElementById('year').textContent = new Date().getFullYear();
   </script>
 </body>
