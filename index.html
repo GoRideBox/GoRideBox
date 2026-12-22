@@ -131,10 +131,9 @@
       width: 100%;
       height: 100%;
       object-fit: cover;
-      transition: opacity 0.25s ease;
     }
 
-    /* Indicadores (puntitos) para saber cuál imagen se muestra */
+    /* Indicadores (puntitos) */
     .dots {
       display: flex;
       justify-content: center;
@@ -254,7 +253,6 @@
     </footer>
   </main>
 
-  <!-- JavaScript para girar en 3D y alternar las 2 imágenes -->
   <script>
     const images = [
       'Logo_Eslogan_Nombre/Logo.jpeg',
@@ -269,30 +267,23 @@
     const dots = [document.getElementById('dot0'), document.getElementById('dot1')];
 
     function flipToNextImage() {
-      // Gira 90 grados (se pone de perfil)
       rotation += 90;
       spinnerBox.style.transform = `rotateY(${rotation}deg)`;
 
-      // En la mitad del giro cambia la imagen
       setTimeout(() => {
         currentIndex = (currentIndex + 1) % images.length;
         rotatingImg.src = images[currentIndex];
 
-        // Actualiza los puntitos
         dots.forEach((dot, idx) => {
           dot.classList.toggle('active', idx === currentIndex);
         });
 
-        // Completa el giro de vuelta al frente
         rotation += 90;
         spinnerBox.style.transform = `rotateY(${rotation}deg)`;
       }, 300);
     }
 
-    // Cambia y gira cada 2.8 segundos
     setInterval(flipToNextImage, 2800);
-
-    // Año automático
     document.getElementById('year').textContent = new Date().getFullYear();
   </script>
 </body>
