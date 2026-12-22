@@ -7,11 +7,9 @@
   <style>
     :root {
       --bg-dark: #030712;
-      --card-bg: rgba(10, 15, 30, 0.72);
+      --card-bg: rgba(10, 15, 30, 0.8);
       --border-glow: rgba(56, 189, 248, 0.35);
-      --primary: #2563eb;
       --cyan: #06b6d4;
-      --teal: #14b8a6;
       --text-white: #f8fafc;
       --text-muted: #94a3b8;
     }
@@ -30,12 +28,12 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      overflow: hidden;
+      overflow-x: hidden;
       position: relative;
       padding: 20px;
     }
 
-    /* Fondo ambiental con energía */
+    /* Fondo ambiental */
     .ambient-glow {
       position: fixed;
       inset: 0;
@@ -46,7 +44,6 @@
       z-index: 0;
     }
 
-    /* Rejilla sutil tecnológica */
     .grid-overlay {
       position: fixed;
       inset: 0;
@@ -58,52 +55,7 @@
       pointer-events: none;
     }
 
-    /* Contenedor del recuadro giratorio de fondo (Controlado por JS) */
-    .bg-stage {
-      position: fixed;
-      inset: 0;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      perspective: 1200px;
-      z-index: 2;
-      pointer-events: none;
-    }
-
-    .spinner-box {
-      width: min(75vw, 460px);
-      height: min(75vw, 460px);
-      position: relative;
-      transform-style: preserve-3d;
-      filter: drop-shadow(0 0 40px rgba(6, 182, 212, 0.35));
-    }
-
-    .spinner-face {
-      position: absolute;
-      inset: 0;
-      border-radius: 32px;
-      overflow: hidden;
-      backface-visibility: hidden;
-      border: 2px solid rgba(56, 189, 248, 0.45);
-      background: #ffffff;
-      opacity: 0.28;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-
-    .spinner-face img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-    }
-
-    /* Cara trasera rotada 180 grados para el giro continuo */
-    .spinner-face.back {
-      transform: rotateY(180deg);
-    }
-
-    /* Tarjeta principal empresarial con efecto cristal (Glassmorphism) */
+    /* Tarjeta principal */
     .hero-card {
       position: relative;
       z-index: 10;
@@ -114,16 +66,16 @@
       -webkit-backdrop-filter: blur(18px);
       border: 1px solid var(--border-glow);
       border-radius: 28px;
-      padding: 48px 36px;
+      padding: 40px 32px;
       text-align: center;
       box-shadow:
         0 25px 60px rgba(0, 0, 0, 0.75),
         inset 0 1px 0 rgba(255, 255, 255, 0.15);
-      animation: fadeUp 0.9s ease-out;
+      animation: fadeUp 0.8s ease-out;
     }
 
     @keyframes fadeUp {
-      from { opacity: 0; transform: translateY(24px) scale(0.97); }
+      from { opacity: 0; transform: translateY(20px) scale(0.97); }
       to { opacity: 1; transform: translateY(0) scale(1); }
     }
 
@@ -140,7 +92,7 @@
       font-weight: 700;
       letter-spacing: 1.5px;
       text-transform: uppercase;
-      margin-bottom: 22px;
+      margin-bottom: 24px;
     }
 
     .badge-dot {
@@ -157,37 +109,60 @@
       50% { opacity: 0.45; transform: scale(1.3); }
     }
 
-    h1 {
-      font-size: clamp(2.8rem, 7vw, 4.4rem);
-      font-weight: 900;
-      letter-spacing: -1.5px;
-      line-height: 1.05;
-      background: linear-gradient(90deg, #60a5fa, #22d3ee, #2dd4bf);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-      margin-bottom: 12px;
+    /* Escenario 3D visible para las 2 imágenes girando */
+    .logo-stage {
+      width: 100%;
+      height: 280px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      perspective: 1000px;
+      margin-bottom: 24px;
     }
 
-    .slogan {
-      font-size: 1.2rem;
-      font-weight: 600;
-      color: #e2e8f0;
-      margin-bottom: 28px;
-      letter-spacing: 0.2px;
+    .spinner-box {
+      width: 240px;
+      height: 240px;
+      position: relative;
+      transform-style: preserve-3d;
+      filter: drop-shadow(0 0 28px rgba(6, 182, 212, 0.45));
+    }
+
+    .spinner-face {
+      position: absolute;
+      inset: 0;
+      border-radius: 26px;
+      overflow: hidden;
+      backface-visibility: hidden;
+      border: 3px solid rgba(56, 189, 248, 0.6);
+      background: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .spinner-face img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .spinner-face.back {
+      transform: rotateY(180deg);
     }
 
     .divider {
       height: 1px;
       width: 80%;
-      margin: 0 auto 28px;
+      margin: 0 auto 24px;
       background: linear-gradient(90deg, transparent, rgba(56, 189, 248, 0.5), transparent);
     }
 
     .presentation {
-      font-size: 1.02rem;
+      font-size: 1rem;
       line-height: 1.75;
       color: #cbd5e1;
-      margin-bottom: 32px;
+      margin-bottom: 28px;
       text-wrap: balance;
     }
 
@@ -199,14 +174,14 @@
       display: flex;
       justify-content: center;
       flex-wrap: wrap;
-      gap: 12px;
-      margin-bottom: 34px;
+      gap: 10px;
+      margin-bottom: 28px;
     }
 
     .pill {
       background: rgba(255, 255, 255, 0.05);
       border: 1px solid rgba(255, 255, 255, 0.12);
-      padding: 8px 16px;
+      padding: 8px 14px;
       border-radius: 12px;
       font-size: 0.85rem;
       font-weight: 600;
@@ -214,7 +189,7 @@
     }
 
     .footer-credits {
-      padding-top: 20px;
+      padding-top: 18px;
       border-top: 1px solid rgba(255, 255, 255, 0.1);
       display: flex;
       flex-direction: column;
@@ -232,31 +207,26 @@
 </head>
 <body>
 
-  <!-- Luces y rejilla de fondo -->
   <div class="ambient-glow"></div>
   <div class="grid-overlay"></div>
 
-  <!-- Recuadro de fondo animado con JavaScript (Giran las 2 imágenes) -->
-  <div class="bg-stage">
-    <div class="spinner-box" id="spinnerBox">
-      <div class="spinner-face front">
-        <img src="Logo_Eslogan_Nombre/Logo.jpeg" alt="Logo GoRideBox" />
-      </div>
-      <div class="spinner-face back">
-        <img src="Logo_Eslogan_Nombre/Logo_Eslogan.jpeg" alt="Logo y Eslogan GoRideBox" />
-      </div>
-    </div>
-  </div>
-
-  <!-- Contenido Principal -->
   <main class="hero-card">
     <div class="badge">
       <span class="badge-dot"></span>
       Plataforma en Despliegue Oficial
     </div>
 
-    <h1>GoRideBox</h1>
-    <p class="slogan">Tu envío y tu viaje, en el mismo lugar.</p>
+    <!-- Recuadro 3D al frente: aquí giran las 2 imágenes claramente -->
+    <div class="logo-stage">
+      <div class="spinner-box" id="spinnerBox">
+        <div class="spinner-face front">
+          <img src="Logo_Eslogan_Nombre/Logo.jpeg" alt="Logo GoRideBox" />
+        </div>
+        <div class="spinner-face back">
+          <img src="Logo_Eslogan_Nombre/Logo_Eslogan.jpeg" alt="Logo y Eslogan GoRideBox" />
+        </div>
+      </div>
+    </div>
 
     <div class="divider"></div>
 
@@ -276,18 +246,18 @@
     </footer>
   </main>
 
-  <!-- JavaScript para el giro 3D fluido del recuadro de fondo -->
+  <!-- JavaScript para el giro 3D fluido -->
   <script>
     const spinnerBox = document.getElementById('spinnerBox');
     let angle = 0;
 
-    function animateBackground() {
-      angle += 0.35;
-      spinnerBox.style.transform = `rotateY(${angle}deg) rotateX(8deg)`;
-      requestAnimationFrame(animateBackground);
+    function animateLogo() {
+      angle += 0.5; // Velocidad de giro (puedes subirla o bajarla)
+      spinnerBox.style.transform = `rotateY(${angle}deg)`;
+      requestAnimationFrame(animateLogo);
     }
 
-    animateBackground();
+    animateLogo();
     document.getElementById('year').textContent = new Date().getFullYear();
   </script>
 </body>
