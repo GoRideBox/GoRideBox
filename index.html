@@ -7,9 +7,8 @@
   <style>
     :root {
       --bg-dark: #030712;
-      --card-bg: rgba(10, 15, 30, 0.8);
-      --border-glow: rgba(56, 189, 248, 0.35);
-      --cyan: #06b6d4;
+      --card-bg: rgba(10, 15, 30, 0.85);
+      --border-glow: rgba(56, 189, 248, 0.4);
       --text-white: #f8fafc;
       --text-muted: #94a3b8;
     }
@@ -38,8 +37,8 @@
       position: fixed;
       inset: 0;
       background:
-        radial-gradient(circle at 20% 20%, rgba(37, 99, 235, 0.25), transparent 45%),
-        radial-gradient(circle at 80% 80%, rgba(20, 184, 166, 0.22), transparent 45%),
+        radial-gradient(circle at 20% 20%, rgba(37, 99, 235, 0.28), transparent 45%),
+        radial-gradient(circle at 80% 80%, rgba(20, 184, 166, 0.24), transparent 45%),
         linear-gradient(135deg, #030712 0%, #0a0f1d 100%);
       z-index: 0;
     }
@@ -71,12 +70,6 @@
       box-shadow:
         0 25px 60px rgba(0, 0, 0, 0.75),
         inset 0 1px 0 rgba(255, 255, 255, 0.15);
-      animation: fadeUp 0.8s ease-out;
-    }
-
-    @keyframes fadeUp {
-      from { opacity: 0; transform: translateY(20px) scale(0.97); }
-      to { opacity: 1; transform: translateY(0) scale(1); }
     }
 
     .badge {
@@ -109,7 +102,7 @@
       50% { opacity: 0.45; transform: scale(1.3); }
     }
 
-    /* Escenario 3D visible para las 2 imágenes girando */
+    /* Escenario 3D visible para las 2 imágenes */
     .logo-stage {
       width: 100%;
       height: 280px;
@@ -117,38 +110,52 @@
       align-items: center;
       justify-content: center;
       perspective: 1000px;
-      margin-bottom: 24px;
+      margin-bottom: 14px;
     }
 
     .spinner-box {
       width: 240px;
       height: 240px;
-      position: relative;
-      transform-style: preserve-3d;
-      filter: drop-shadow(0 0 28px rgba(6, 182, 212, 0.45));
-    }
-
-    .spinner-face {
-      position: absolute;
-      inset: 0;
       border-radius: 26px;
       overflow: hidden;
-      backface-visibility: hidden;
-      border: 3px solid rgba(56, 189, 248, 0.6);
+      border: 3px solid rgba(56, 189, 248, 0.65);
       background: #ffffff;
+      box-shadow: 0 0 32px rgba(6, 182, 212, 0.45);
+      transition: transform 0.6s ease-in-out;
       display: flex;
       align-items: center;
       justify-content: center;
     }
 
-    .spinner-face img {
+    .spinner-box img {
       width: 100%;
       height: 100%;
       object-fit: cover;
+      transition: opacity 0.25s ease;
     }
 
-    .spinner-face.back {
-      transform: rotateY(180deg);
+    /* Indicadores (puntitos) para saber cuál imagen se muestra */
+    .dots {
+      display: flex;
+      justify-content: center;
+      gap: 8px;
+      margin-bottom: 24px;
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.25);
+      cursor: pointer;
+      transition: all 0.3s ease;
+    }
+
+    .dot.active {
+      background: #38bdf8;
+      width: 24px;
+      border-radius: 99px;
+      box-shadow: 0 0 8px #38bdf8;
     }
 
     .divider {
@@ -216,16 +223,17 @@
       Plataforma en Despliegue Oficial
     </div>
 
-    <!-- Recuadro 3D al frente: aquí giran las 2 imágenes claramente -->
+    <!-- Recuadro 3D que gira y alterna las 2 imágenes -->
     <div class="logo-stage">
       <div class="spinner-box" id="spinnerBox">
-        <div class="spinner-face front">
-          <img src="Logo_Eslogan_Nombre/Logo.jpeg" alt="Logo GoRideBox" />
-        </div>
-        <div class="spinner-face back">
-          <img src="Logo_Eslogan_Nombre/Logo_Eslogan.jpeg" alt="Logo y Eslogan GoRideBox" />
-        </div>
+        <img id="rotatingImg" src="Logo_Eslogan_Nombre/Logo.jpeg" alt="GoRideBox" />
       </div>
+    </div>
+
+    <!-- Puntitos indicadores -->
+    <div class="dots">
+      <div class="dot active" id="dot0"></div>
+      <div class="dot" id="dot1"></div>
     </div>
 
     <div class="divider"></div>
@@ -246,18 +254,45 @@
     </footer>
   </main>
 
-  <!-- JavaScript para el giro 3D fluido -->
+  <!-- JavaScript para girar en 3D y alternar las 2 imágenes -->
   <script>
-    const spinnerBox = document.getElementById('spinnerBox');
-    let angle = 0;
+    const images = [
+      'Logo_Eslogan_Nombre/Logo.jpeg',
+      'Logo_Eslogan_Nombre/Logo_Eslogan.jpeg'
+    ];
 
-    function animateLogo() {
-      angle += 0.5; // Velocidad de giro (puedes subirla o bajarla)
-      spinnerBox.style.transform = `rotateY(${angle}deg)`;
-      requestAnimationFrame(animateLogo);
+    let currentIndex = 0;
+    let rotation = 0;
+
+    const spinnerBox = document.getElementById('spinnerBox');
+    const rotatingImg = document.getElementById('rotatingImg');
+    const dots = [document.getElementById('dot0'), document.getElementById('dot1')];
+
+    function flipToNextImage() {
+      // Gira 90 grados (se pone de perfil)
+      rotation += 90;
+      spinnerBox.style.transform = `rotateY(${rotation}deg)`;
+
+      // En la mitad del giro cambia la imagen
+      setTimeout(() => {
+        currentIndex = (currentIndex + 1) % images.length;
+        rotatingImg.src = images[currentIndex];
+
+        // Actualiza los puntitos
+        dots.forEach((dot, idx) => {
+          dot.classList.toggle('active', idx === currentIndex);
+        });
+
+        // Completa el giro de vuelta al frente
+        rotation += 90;
+        spinnerBox.style.transform = `rotateY(${rotation}deg)`;
+      }, 300);
     }
 
-    animateLogo();
+    // Cambia y gira cada 2.8 segundos
+    setInterval(flipToNextImage, 2800);
+
+    // Año automático
     document.getElementById('year').textContent = new Date().getFullYear();
   </script>
 </body>
