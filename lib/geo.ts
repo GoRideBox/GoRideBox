@@ -136,9 +136,17 @@ export function buildAddressQueries(raw: string): SearchAttempt[] {
   if (!a) return [{ level: 'libre', q: `${raw.trim().replace(CITY_SUFFIX, '')}, ${CITY}` }]
   const zone = a.zone ? ` ${a.zone}` : ''
   const attempts: SearchAttempt[] = []
-  if (a.cruce && a.placa) attempts.push({ level: 'exacta', q: `${a.type} ${a.via} # ${a.cruce} - ${a.placa}${zone}, ${CITY}` })
-  if (a.cruce) attempts.push({ level: 'cruce', q: `${a.type} ${a.via} ${a.cruce}${zone}, ${CITY}` })
+  if (a.cruce && a.placa) {
+    attempts.push({ level: 'exacta', q: `${a.type} ${a.via} # ${a.cruce} - ${a.placa}${zone}, ${CITY}` })
+    attempts.push({ level: 'cruce', q: `${a.type} ${a.via} ${a.cruce}${zone}, ${CITY}` })
+  } else if (a.cruce) {
+    attempts.push({ level: 'cruce', q: `${a.type} ${a.via} ${a.cruce}${zone}, ${CITY}` })
+  }
   attempts.push({ level: 'via', q: `${a.type} ${a.via}${zone}, ${CITY}` })
+  // Respaldo extra sin zona por si OSM no tiene etiquetado "Sur" / "Este" en esa vía
+  if (a.zone) {
+    attempts.push({ level: 'via', q: `${a.type} ${a.via}, ${CITY}` })
+  }
   return attempts
 }
 
@@ -152,15 +160,19 @@ const BOGOTA_VIEWBOX = '-74.25,4.84,-73.98,4.45'
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 async function nominatim(q: string): Promise<GeoPoint[]> {
-  const url = `https://nominatim.openstreetmap.org/search?format=json&limit=5&countrycodes=co&viewbox=${BOGOTA_VIEWBOX}&q=${encodeURIComponent(q)}`
-  const res = await fetch(url, { headers: { 'Accept-Language': 'es' } })
-  if (!res.ok) return []
-  const data: { display_name: string; lat: string; lon: string }[] = await res.json()
-  return data.map((d) => ({
-    label: d.display_name.split(',').slice(0, 3).join(','),
-    lat: Number(d.lat),
-    lng: Number(d.lon),
-  }))
+  try {
+    const url = `https://nominatim.openstreetmap.org/search?format=json&limit=5&countrycodes=co&bounded=1&viewbox=${BOGOTA_VIEWBOX}&q=${encodeURIComponent(q)}`
+    const res = await fetch(url, { headers: { 'Accept-Language': 'es' } })
+    if (!res.ok) return []
+    const data: { display_name: string; lat: string; lon: string }[] = await res.json()
+    return data.map((d) => ({
+      label: d.display_name.split(',').slice(0, 3).join(','),
+      lat: Number(d.lat),
+      lng: Number(d.lon),
+    }))
+  } catch {
+    return []
+  }
 }
 
 /** Tries the full placa first, then falls back to the intersection and the main street. */
