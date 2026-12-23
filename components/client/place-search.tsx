@@ -25,6 +25,16 @@ const LEVEL_TITLE: Record<MatchLevel, string> = {
 
 const normalize = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 
+function hasZoneMismatch(typedText: string, resultLabel: string): boolean {
+  const t = normalize(typedText)
+  const r = normalize(resultLabel)
+  const wantsSur = /\bsur\b/.test(t)
+  const wantsEste = /\beste\b/.test(t)
+  if (wantsSur && !/\bsur\b/.test(r)) return true
+  if (wantsEste && !/\beste\b/.test(r)) return true
+  return false
+}
+
 export function PlaceSearch({
   label,
   marker,
@@ -50,14 +60,20 @@ export function PlaceSearch({
   const [open, setOpen] = useState(false)
   const [locating, setLocating] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout>>(null)
+  const blurTimer = useRef<ReturnType<typeof setTimeout>>(null)
 
-  const { data, isLoading } = useSWR(debounced.length >= 4 ? ['geo', debounced] : null, () => searchAddress(debounced), {
-    revalidateOnFocus: false,
-    dedupingInterval: 60_000,
-  })
+  const { data, isLoading } = useSWR(
+    debounced.length >= 6 ? ['geo', debounced] : null,
+    () => searchAddress(debounced),
+    {
+      revalidateOnFocus: false,
+      dedupingInterval: 120_000,
+    },
+  )
   const remote = data?.results ?? []
-  const approximate = data?.level === 'cruce' || data?.level === 'via'
   const typed = data?.formatted ?? query.trim()
+  const firstMismatch = remote[0] ? hasZoneMismatch(typed, remote[0].label) : false
+  const approximate = data?.level === 'cruce' || data?.level === 'via' || firstMismatch
 
   const q = normalize(query.trim())
   const known = (q ? KNOWN_PLACES.filter((p) => normalize(`${p.label} ${p.category}`).includes(q)) : KNOWN_PLACES).slice(0, 6)
@@ -67,16 +83,21 @@ export function PlaceSearch({
     setQuery(v)
     setOpen(true)
     if (timer.current) clearTimeout(timer.current)
-    timer.current = setTimeout(() => setDebounced(v.trim()), 450)
+    timer.current = setTimeout(() => setDebounced(v.trim()), 750)
   }
 
   function reset() {
+    if (blurTimer.current) clearTimeout(blurTimer.current)
     setQuery('')
     setDebounced('')
     setOpen(false)
   }
 
   function choose(p: GeoPoint) {
+    if (hasZoneMismatch(typed, p.label)) {
+      chooseApproximate(p)
+      return
+    }
     onChange({ label: p.label, lat: p.lat, lng: p.lng })
     reset()
   }
@@ -85,7 +106,7 @@ export function PlaceSearch({
     onChange({ label: typed, lat: p.lat, lng: p.lng, manual: true })
     reset()
     onFocusPick()
-    toast.info('Ubicamos la calle. Ajusta el pin en el mapa a la puerta exacta.')
+    toast.info('Ubicamos una referencia cercana. Arrastra el pin al punto exacto.')
   }
 
   function useTypedText() {
@@ -105,7 +126,12 @@ export function PlaceSearch({
     navigator.geolocation.getCurrentPosition(
       async ({ coords }) => {
         const name = await reverseGeocode(coords.latitude, coords.longitude)
-        onChange({ label: name ? `Mi ubicación · ${name}` : 'Mi ubicación actual', lat: coords.latitude, lng: coords.longitude })
+        const fallbackCoords = `${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)}`
+        onChange({
+          label: name ? `Mi ubicación · ${name}` : `Mi ubicación (${fallbackCoords})`,
+          lat: coords.latitude,
+          lng: coords.longitude,
+        })
         reset()
         setLocating(false)
       },
@@ -159,8 +185,13 @@ export function PlaceSearch({
             autoComplete="off"
             value={query}
             onChange={(e) => handleInput(e.target.value)}
-            onFocus={() => setOpen(true)}
-            onBlur={() => setTimeout(() => setOpen(false), 150)}
+            onFocus={() => {
+              if (blurTimer.current) clearTimeout(blurTimer.current)
+              setOpen(true)
+            }}
+            onBlur={() => {
+              blurTimer.current = setTimeout(() => setOpen(false), 200)
+            }}
             onKeyDown={(e) => {
               if (e.key !== 'Enter' || e.nativeEvent.isComposing || e.keyCode === 229) return
               e.preventDefault()
@@ -207,20 +238,23 @@ export function PlaceSearch({
             )
           })}
           {data?.level && remote.length > 0 && <li className="px-2 pt-2 pb-1 text-[11px] tracking-wide text-muted-foreground uppercase">{LEVEL_TITLE[data.level]}</li>}
-          {remote.map((p) => (
-            <li key={`${p.lat},${p.lng}`} role="option" aria-selected={false}>
-              <button
-                type="button"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => (approximate ? chooseApproximate(p) : choose(p))}
-                className="flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-left text-sm hover:bg-secondary"
-              >
-                <Building2 className="size-4 shrink-0 text-primary" aria-hidden />
-                <span className="min-w-0 flex-1 truncate">{p.label}</span>
-                {approximate && <span className="shrink-0 text-[11px] text-muted-foreground">Aprox.</span>}
-              </button>
-            </li>
-          ))}
+          {remote.map((p) => {
+            const mismatch = hasZoneMismatch(typed, p.label)
+            return (
+              <li key={`${p.lat},${p.lng}`} role="option" aria-selected={false}>
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => (approximate || mismatch ? chooseApproximate(p) : choose(p))}
+                  className="flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-left text-sm hover:bg-secondary"
+                >
+                  <Building2 className="size-4 shrink-0 text-primary" aria-hidden />
+                  <span className="min-w-0 flex-1 truncate">{p.label}</span>
+                  {(approximate || mismatch) && <span className="shrink-0 text-[11px] text-muted-foreground">Aprox.</span>}
+                </button>
+              </li>
+            )
+          })}
           {isLoading && remote.length === 0 && (
             <li className="flex items-center gap-2 px-2 py-3 text-sm text-muted-foreground">
               <Loader2 className="size-4 animate-spin" aria-hidden /> Buscando dirección…
