@@ -4,6 +4,12 @@ const BOGOTA_BIAS = {
   radiusMeters: 28000,
 }
 
+type GeoCandidate = {
+  label: string
+  lat: number
+  lng: number
+}
+
 type PlaceItem = {
   displayName?: { text?: string }
   formattedAddress?: string
@@ -15,7 +21,86 @@ type GeocodeResultItem = {
   geometry?: { location?: { lat?: number; lng?: number } }
 }
 
-async function searchWithGeocode(query: string, apiKey: string) {
+type NominatimItem = {
+  display_name?: string
+  lat?: string
+  lon?: string
+}
+
+function cleanBogotaLabel(raw: string): string {
+  const parts = raw
+    .split(',')
+    .map((p) => p.trim())
+    .filter(Boolean)
+
+  const out: string[] = []
+  let seenBogota = false
+  let seenColombia = false
+
+  for (const part of parts) {
+    const norm = part
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+
+    if (norm.startsWith('bogota')) {
+      if (seenBogota) continue
+      seenBogota = true
+      out.push('Bogotá, D.C.')
+      continue
+    }
+    if (norm === 'colombia') {
+      if (seenColombia) continue
+      seenColombia = true
+      out.push('Colombia')
+      continue
+    }
+    if (!out.some((existing) => existing.toLowerCase() === part.toLowerCase())) {
+      out.push(part)
+    }
+  }
+
+  return out.join(', ')
+}
+
+function normalizeZoneText(s: string): string {
+  return s
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+}
+
+function getRequestedZones(q: string): Array<'sur' | 'este'> {
+  const n = normalizeZoneText(q)
+  const zones: Array<'sur' | 'este'> = []
+  if (/\bsur\b/.test(n)) zones.push('sur')
+  if (/\beste\b/.test(n)) zones.push('este')
+  return zones
+}
+
+function rankByZone(results: GeoCandidate[], zones: Array<'sur' | 'este'>): {
+  ranked: GeoCandidate[]
+  zoneMatched: boolean
+} {
+  if (zones.length === 0) return { ranked: results, zoneMatched: true }
+
+  const matched: GeoCandidate[] = []
+  const others: GeoCandidate[] = []
+
+  for (const item of results) {
+    const n = normalizeZoneText(item.label)
+    const ok = zones.every((z) => new RegExp(`\\b${z}\\b`).test(n))
+    if (ok) matched.push(item)
+    else others.push(item)
+  }
+
+  return {
+    ranked: [...matched, ...others].slice(0, 5),
+    zoneMatched: matched.length > 0,
+  }
+}
+
+async function searchWithGeocode(query: string, apiKey: string): Promise<GeoCandidate[]> {
   const geoUrl = new URL('https://maps.googleapis.com/maps/api/geocode/json')
   geoUrl.searchParams.set('address', query)
   geoUrl.searchParams.set('language', 'es')
@@ -29,18 +114,44 @@ async function searchWithGeocode(query: string, apiKey: string) {
   const geoData = (await geoRes.json()) as { results?: GeocodeResultItem[] }
   return (geoData.results ?? [])
     .map((r) => ({
-      label: r.formatted_address ?? query,
+      label: cleanBogotaLabel(r.formatted_address ?? query),
       lat: r.geometry?.location?.lat,
       lng: r.geometry?.location?.lng,
     }))
     .filter(
-      (r): r is { label: string; lat: number; lng: number } =>
+      (r): r is GeoCandidate =>
         typeof r.lat === 'number' && typeof r.lng === 'number',
     )
     .slice(0, 5)
 }
 
-async function searchWithPlaces(query: string, apiKey: string) {
+async function searchWithNominatim(query: string): Promise<GeoCandidate[]> {
+  const url = new URL('https://nominatim.openstreetmap.org/search')
+  url.searchParams.set('q', query)
+  url.searchParams.set('format', 'json')
+  url.searchParams.set('limit', '5')
+  url.searchParams.set('countrycodes', 'co')
+  url.searchParams.set('viewbox', '-74.25,4.45,-73.98,4.85')
+  url.searchParams.set('bounded', '1')
+
+  const res = await fetch(url.toString(), {
+    cache: 'no-store',
+    headers: { 'User-Agent': 'GoRideBox/1.0 (contact@goridebox.co)' },
+  })
+  if (!res.ok) return []
+
+  const items = (await res.json()) as NominatimItem[]
+  return items
+    .map((it) => ({
+      label: cleanBogotaLabel(it.display_name ?? query),
+      lat: it.lat ? Number(it.lat) : NaN,
+      lng: it.lon ? Number(it.lon) : NaN,
+    }))
+    .filter((it) => Number.isFinite(it.lat) && Number.isFinite(it.lng))
+    .slice(0, 5)
+}
+
+async function searchWithPlaces(query: string, apiKey: string): Promise<GeoCandidate[]> {
   const placesRes = await fetch('https://places.googleapis.com/v1/places:searchText', {
     method: 'POST',
     cache: 'no-store',
@@ -72,7 +183,7 @@ async function searchWithPlaces(query: string, apiKey: string) {
         typeof p.location?.latitude === 'number' && typeof p.location?.longitude === 'number',
     )
     .map((p) => ({
-      label: p.formattedAddress || p.displayName?.text || query,
+      label: cleanBogotaLabel(p.formattedAddress || p.displayName?.text || query),
       lat: p.location.latitude!,
       lng: p.location.longitude!,
     }))
@@ -107,35 +218,82 @@ export async function GET(req: Request) {
         return Response.json({ error: 'reverse_failed', label: null }, { status: 502 })
       }
 
-      const data = (await res.json()) as { results?: GeocodeResultItem[] }
-      const label = data.results?.[0]?.formatted_address ?? null
-      return Response.json({ label, source: 'google-geocode' })
+      const data = (await res.json()) as { status?: string; results?: GeocodeResultItem[] }
+      const rawLabel = data.results?.[0]?.formatted_address ?? null
+      const label = rawLabel ? cleanBogotaLabel(rawLabel) : null
+      return Response.json({ label, status: data.status ?? null, source: 'google-geocode' })
     }
 
     if (!q) {
       return Response.json({ results: [] })
     }
 
-    const query = /bogot[aá]|colombia/i.test(q) ? q : `${q}, Bogotá, Colombia`
+    const baseQuery = /bogot[aá]|colombia/i.test(q) ? q : `${q}, Bogotá, Colombia`
+    const query = cleanBogotaLabel(baseQuery)
+    const zones = getRequestedZones(q)
     const isPlaca =
       /(#|no\.?|n°|calle|cll?|carrera|cra?|kr|diagonal|dg|transversal|tv|av)/i.test(q) &&
       /\d/.test(q)
 
     if (isPlaca) {
-      const geoResults = await searchWithGeocode(query, apiKey)
-      if (geoResults.length > 0) {
-        return Response.json({ results: geoResults, source: 'google-geocode' })
+      let geoResults = await searchWithGeocode(query, apiKey)
+      let { ranked, zoneMatched } = rankByZone(geoResults, zones)
+
+      if (zones.length > 0 && !zoneMatched) {
+        const compact = cleanBogotaLabel(
+          `${q.replace(/#/g, ' ').replace(/\s*-\s*/g, '-').replace(/\s+/g, ' ').trim()}, Bogotá, Colombia`,
+        )
+        const retryGeo = await searchWithGeocode(compact, apiKey)
+        geoResults = [...retryGeo, ...geoResults]
+        ;({ ranked, zoneMatched } = rankByZone(geoResults, zones))
+
+        if (!zoneMatched) {
+          const osmResults = await searchWithNominatim(compact)
+          const osmRanked = rankByZone(osmResults, zones)
+          if (osmRanked.zoneMatched && osmRanked.ranked.length > 0) {
+            return Response.json({
+              results: osmRanked.ranked,
+              source: 'osm-nominatim',
+              zoneMismatch: false,
+            })
+          }
+        }
       }
+
+      if (ranked.length > 0) {
+        return Response.json({
+          results: ranked,
+          source: 'google-geocode',
+          zoneMismatch: zones.length > 0 && !zoneMatched,
+        })
+      }
+
       const placeResults = await searchWithPlaces(query, apiKey)
-      return Response.json({ results: placeResults, source: 'google-places' })
+      const placeRanked = rankByZone(placeResults, zones)
+      return Response.json({
+        results: placeRanked.ranked,
+        source: 'google-places',
+        zoneMismatch: zones.length > 0 && !placeRanked.zoneMatched,
+      })
     }
 
     const placeResults = await searchWithPlaces(query, apiKey)
     if (placeResults.length > 0) {
-      return Response.json({ results: placeResults, source: 'google-places' })
+      const placeRanked = rankByZone(placeResults, zones)
+      return Response.json({
+        results: placeRanked.ranked,
+        source: 'google-places',
+        zoneMismatch: zones.length > 0 && !placeRanked.zoneMatched,
+      })
     }
+
     const geoResults = await searchWithGeocode(query, apiKey)
-    return Response.json({ results: geoResults, source: 'google-geocode' })
+    const geoRanked = rankByZone(geoResults, zones)
+    return Response.json({
+      results: geoRanked.ranked,
+      source: 'google-geocode',
+      zoneMismatch: zones.length > 0 && !geoRanked.zoneMatched,
+    })
   } catch {
     return Response.json({ error: 'geocode_failed', results: [] }, { status: 502 })
   }
