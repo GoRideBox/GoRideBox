@@ -8,6 +8,24 @@ type GeoCandidate = {
   label: string
   lat: number
   lng: number
+  placeId?: string
+}
+
+type AutocompleteSuggestion = {
+  placePrediction?: {
+    placeId?: string
+    text?: { text?: string }
+    structuredFormat?: {
+      mainText?: { text?: string }
+      secondaryText?: { text?: string }
+    }
+  }
+}
+
+type PlaceDetailsResponse = {
+  displayName?: { text?: string }
+  formattedAddress?: string
+  location?: { latitude?: number; longitude?: number }
 }
 
 type PlaceItem = {
@@ -95,8 +113,74 @@ function rankByZone(results: GeoCandidate[], zones: Array<'sur' | 'este'>): {
   }
 
   return {
-    ranked: [...matched, ...others].slice(0, 5),
+    ranked: [...matched, ...others].slice(0, 6),
     zoneMatched: matched.length > 0,
+  }
+}
+
+async function searchAutocomplete(query: string, apiKey: string) {
+  const res = await fetch('https://places.googleapis.com/v1/places:autocomplete', {
+    method: 'POST',
+    cache: 'no-store',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Goog-Api-Key': apiKey,
+    },
+    body: JSON.stringify({
+      input: query,
+      languageCode: 'es',
+      includedRegionCodes: ['CO'],
+      locationBias: {
+        circle: {
+          center: { latitude: BOGOTA_BIAS.lat, longitude: BOGOTA_BIAS.lng },
+          radius: BOGOTA_BIAS.radiusMeters,
+        },
+      },
+    }),
+  })
+
+  if (!res.ok) return []
+
+  const data = (await res.json()) as { suggestions?: AutocompleteSuggestion[] }
+  return (data.suggestions ?? [])
+    .map((s) => s.placePrediction)
+    .filter((p): p is NonNullable<AutocompleteSuggestion['placePrediction']> => Boolean(p?.placeId))
+    .map((p) => {
+      const mainText = p.structuredFormat?.mainText?.text ?? p.text?.text ?? query
+      const secondaryText = p.structuredFormat?.secondaryText?.text ?? 'Bogotá, D.C.'
+      return {
+        placeId: p.placeId!,
+        mainText: cleanBogotaLabel(mainText),
+        secondaryText: cleanBogotaLabel(secondaryText),
+        label: cleanBogotaLabel(`${mainText}, ${secondaryText}`),
+      }
+    })
+    .slice(0, 6)
+}
+
+async function resolvePlaceDetails(placeId: string, apiKey: string): Promise<GeoCandidate | null> {
+  const url = new URL(`https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}`)
+  url.searchParams.set('languageCode', 'es')
+
+  const res = await fetch(url.toString(), {
+    cache: 'no-store',
+    headers: {
+      'X-Goog-Api-Key': apiKey,
+      'X-Goog-FieldMask': 'displayName,formattedAddress,location',
+    },
+  })
+  if (!res.ok) return null
+
+  const data = (await res.json()) as PlaceDetailsResponse
+  if (typeof data.location?.latitude !== 'number' || typeof data.location?.longitude !== 'number') {
+    return null
+  }
+
+  return {
+    placeId,
+    label: cleanBogotaLabel(data.formattedAddress || data.displayName?.text || 'Bogotá, D.C.'),
+    lat: data.location.latitude,
+    lng: data.location.longitude,
   }
 }
 
@@ -193,6 +277,7 @@ export async function GET(req: Request) {
   const urlObj = new URL(req.url)
   const mode = urlObj.searchParams.get('mode') ?? 'search'
   const q = urlObj.searchParams.get('q')?.trim()
+  const placeId = urlObj.searchParams.get('placeId')?.trim()
   const lat = urlObj.searchParams.get('lat')
   const lng = urlObj.searchParams.get('lng')
   const apiKey = process.env.GOOGLE_MAPS_API_KEY
@@ -202,6 +287,23 @@ export async function GET(req: Request) {
   }
 
   try {
+    if (mode === 'autocomplete') {
+      if (!q || q.length < 3) {
+        return Response.json({ suggestions: [], source: 'google-autocomplete' })
+      }
+      const query = /bogot[aá]|colombia/i.test(q) ? q : `${q}, Bogotá`
+      const suggestions = await searchAutocomplete(query, apiKey)
+      return Response.json({ suggestions, source: 'google-autocomplete' })
+    }
+
+    if (mode === 'details') {
+      if (!placeId) {
+        return Response.json({ error: 'missing_place_id', place: null }, { status: 400 })
+      }
+      const place = await resolvePlaceDetails(placeId, apiKey)
+      return Response.json({ place, source: 'google-place-details' })
+    }
+
     if (mode === 'reverse') {
       if (!lat || !lng) {
         return Response.json({ error: 'missing_coords', label: null }, { status: 400 })

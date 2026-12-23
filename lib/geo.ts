@@ -153,6 +153,14 @@ export interface AddressSearchResult {
   results: GeoPoint[]
   level: MatchLevel | null
   formatted: string
+  zoneMismatch?: boolean
+}
+
+export interface AutocompleteOption {
+  placeId: string
+  mainText: string
+  secondaryText: string
+  label: string
 }
 
 const BOGOTA_VIEWBOX = '-74.25,4.84,-73.98,4.45'
@@ -174,6 +182,38 @@ async function nominatim(q: string): Promise<GeoPoint[]> {
   }
 }
 
+export async function fetchAutocomplete(query: string): Promise<AutocompleteOption[]> {
+  const q = query.trim()
+  if (q.length < 3) return []
+
+  try {
+    const res = await fetch(`/api/geocode?mode=autocomplete&q=${encodeURIComponent(q)}`)
+    if (!res.ok) return []
+    const data = (await res.json()) as { suggestions?: AutocompleteOption[] }
+    return data.suggestions ?? []
+  } catch {
+    return []
+  }
+}
+
+export async function resolvePlaceId(placeId: string): Promise<GeoPoint | null> {
+  if (!placeId) return null
+
+  try {
+    const res = await fetch(`/api/geocode?mode=details&placeId=${encodeURIComponent(placeId)}`)
+    if (!res.ok) return null
+    const data = (await res.json()) as { place?: { label: string; lat: number; lng: number } | null }
+    if (!data.place) return null
+    return {
+      label: data.place.label,
+      lat: data.place.lat,
+      lng: data.place.lng,
+    }
+  } catch {
+    return null
+  }
+}
+
 /** Tries Google (/api/geocode) first, then falls back to Nominatim attempts. */
 export async function searchAddress(query: string): Promise<AddressSearchResult> {
   const parsed = parseColombianAddress(query)
@@ -184,12 +224,13 @@ export async function searchAddress(query: string): Promise<AddressSearchResult>
   try {
     const res = await fetch(`/api/geocode?mode=search&q=${encodeURIComponent(primaryQuery)}`)
     if (res.ok) {
-      const data = (await res.json()) as { results?: GeoPoint[] }
+      const data = (await res.json()) as { results?: GeoPoint[]; zoneMismatch?: boolean }
       if (data.results && data.results.length > 0) {
         return {
           results: data.results,
           level: attempts[0]?.level ?? 'libre',
           formatted,
+          zoneMismatch: data.zoneMismatch,
         }
       }
     }
