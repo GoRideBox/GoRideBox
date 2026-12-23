@@ -143,7 +143,6 @@ export function buildAddressQueries(raw: string): SearchAttempt[] {
     attempts.push({ level: 'cruce', q: `${a.type} ${a.via} ${a.cruce}${zone}, ${CITY}` })
   }
   attempts.push({ level: 'via', q: `${a.type} ${a.via}${zone}, ${CITY}` })
-  // Respaldo extra sin zona por si OSM no tiene etiquetado "Sur" / "Este" en esa vía
   if (a.zone) {
     attempts.push({ level: 'via', q: `${a.type} ${a.via}, ${CITY}` })
   }
@@ -175,13 +174,30 @@ async function nominatim(q: string): Promise<GeoPoint[]> {
   }
 }
 
-/** Tries the full placa first, then falls back to the intersection and the main street. */
+/** Tries Google (/api/geocode) first, then falls back to Nominatim attempts. */
 export async function searchAddress(query: string): Promise<AddressSearchResult> {
   const parsed = parseColombianAddress(query)
   const formatted = parsed ? formatColombianAddress(parsed) : query.trim()
   const attempts = buildAddressQueries(query)
+  const primaryQuery = attempts[0]?.q ?? `${query.trim()}, ${CITY}`
+
+  try {
+    const res = await fetch(`/api/geocode?mode=search&q=${encodeURIComponent(primaryQuery)}`)
+    if (res.ok) {
+      const data = (await res.json()) as { results?: GeoPoint[] }
+      if (data.results && data.results.length > 0) {
+        return {
+          results: data.results,
+          level: attempts[0]?.level ?? 'libre',
+          formatted,
+        }
+      }
+    }
+  } catch {
+    // Continúa al respaldo con Nominatim
+  }
+
   for (const [i, attempt] of attempts.entries()) {
-    // Nominatim's usage policy allows at most one request per second.
     if (i > 0) await wait(1100)
     const results = await nominatim(attempt.q)
     if (results.length) return { results, level: attempt.level, formatted }
@@ -190,6 +206,16 @@ export async function searchAddress(query: string): Promise<AddressSearchResult>
 }
 
 export async function reverseGeocode(lat: number, lng: number): Promise<string | null> {
+  try {
+    const res = await fetch(`/api/geocode?mode=reverse&lat=${lat}&lng=${lng}`)
+    if (res.ok) {
+      const data = (await res.json()) as { label?: string | null }
+      if (data.label) return data.label
+    }
+  } catch {
+    // Continúa al respaldo con Nominatim
+  }
+
   try {
     const url = `https://nominatim.openstreetmap.org/reverse?format=json&zoom=18&lat=${lat}&lon=${lng}`
     const res = await fetch(url, { headers: { 'Accept-Language': 'es' } })
